@@ -14,6 +14,7 @@ LON = -0.45
 pygame.init()
 screen = pygame.display.set_mode((WIDTH, HEIGHT))
 pygame.display.set_caption("Flight Radar")
+
 clock = pygame.time.Clock()
 
 font = pygame.font.SysFont("Arial", 20)
@@ -30,6 +31,9 @@ last_mouse_y = 0
 sweep_angle = 0
 planes = []
 selected_plane = None
+
+search_text = ""
+search_active = False
 
 aircraft_image = None
 if os.path.exists("a320.png"):
@@ -97,12 +101,38 @@ while running:
         update_plane_positions()
         last_update = now
 
+    search_rect = pygame.Rect(20, 80, 260, 35)
+
     for event in pygame.event.get():
 
         if event.type == pygame.QUIT:
             running = False
 
+        if event.type == pygame.KEYDOWN and search_active:
+
+            if event.key == pygame.K_BACKSPACE:
+                search_text = search_text[:-1]
+
+            elif event.key == pygame.K_RETURN:
+
+                for plane in planes:
+
+                    if search_text.upper() in plane["callsign"].upper():
+
+                        selected_plane = plane
+
+                        offset_x += CENTER_X - plane["x"]
+                        offset_y += CENTER_Y - plane["y"]
+
+                        update_plane_positions()
+                        break
+
+            else:
+                if event.unicode.isprintable():
+                    search_text += event.unicode
+
         if event.type == pygame.MOUSEWHEEL:
+
             if event.y > 0:
                 zoom *= 1.1
             else:
@@ -111,30 +141,39 @@ while running:
             zoom = max(0.3, min(zoom, 8.0))
             update_plane_positions()
 
-        if event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
+        if event.type == pygame.MOUSEBUTTONDOWN:
 
-            dragging = True
-            last_mouse_x, last_mouse_y = pygame.mouse.get_pos()
+            if search_rect.collidepoint(event.pos):
+                search_active = True
+            else:
+                search_active = False
 
-            mx, my = pygame.mouse.get_pos()
+            if event.button == 1:
 
-            selected_plane = None
+                dragging = True
+                last_mouse_x, last_mouse_y = pygame.mouse.get_pos()
 
-            for plane in planes:
-                if "x" not in plane:
-                    continue
+                mx, my = pygame.mouse.get_pos()
 
-                dist = math.hypot(mx - plane["x"], my - plane["y"])
+                selected_plane = None
 
-                if dist < 10:
-                    selected_plane = plane
-                    dragging = False
-                    break
+                for plane in planes:
+
+                    if "x" not in plane:
+                        continue
+
+                    dist = math.hypot(mx - plane["x"], my - plane["y"])
+
+                    if dist < 10:
+                        selected_plane = plane
+                        dragging = False
+                        break
 
         if event.type == pygame.MOUSEBUTTONUP and event.button == 1:
             dragging = False
 
         if event.type == pygame.MOUSEMOTION and dragging:
+
             mx, my = pygame.mouse.get_pos()
 
             offset_x += mx - last_mouse_x
@@ -154,21 +193,28 @@ while running:
         pygame.draw.circle(screen, (0, 100, 0), (radar_x, radar_y), int(r * zoom), 1)
 
     for a in range(0, 360, 30):
-        x = radar_x + math.cos(math.radians(a)) * RADIUS
-        y = radar_y + math.sin(math.radians(a)) * RADIUS
+        x = radar_x + math.cos(math.radians(a)) * (RADIUS * zoom)
+        y = radar_y + math.sin(math.radians(a)) * (RADIUS * zoom)
 
         pygame.draw.line(screen, (0, 70, 0), (radar_x, radar_y), (x, y), 1)
 
     sweep_angle = (sweep_angle + 1) % 360
 
     for i in range(25):
+
         angle = sweep_angle - i * 2
         brightness = max(10, 255 - i * 10)
 
-        end_x = radar_x + math.cos(math.radians(angle - 90)) * RADIUS
-        end_y = radar_y + math.sin(math.radians(angle - 90)) * RADIUS
+        end_x = radar_x + math.cos(math.radians(angle - 90)) * (RADIUS * zoom)
+        end_y = radar_y + math.sin(math.radians(angle - 90)) * (RADIUS * zoom)
 
-        pygame.draw.line(screen, (0, brightness, 0), (radar_x, radar_y), (end_x, end_y), 2)
+        pygame.draw.line(
+            screen,
+            (0, brightness, 0),
+            (radar_x, radar_y),
+            (end_x, end_y),
+            2
+        )
 
     pygame.draw.circle(screen, (0, 255, 0), (radar_x, radar_y), 5)
 
@@ -179,9 +225,12 @@ while running:
 
         px, py = plane["x"], plane["y"]
 
-        pygame.draw.circle(screen, (120, 255, 120), (px, py), 5)
+        color = (255, 255, 0) if plane == selected_plane else (120, 255, 120)
+
+        pygame.draw.circle(screen, color, (px, py), 5)
 
         heading = math.radians(plane["heading"])
+
         hx = px + math.sin(heading) * 15
         hy = py - math.cos(heading) * 15
 
@@ -192,6 +241,12 @@ while running:
 
     screen.blit(font.render(f"Zoom: {zoom:.1f}x", True, (0, 255, 0)), (20, 20))
     screen.blit(font.render(f"Aircraft: {len(planes)}", True, (0, 255, 0)), (20, 50))
+
+    pygame.draw.rect(screen, (20, 20, 20), search_rect)
+    pygame.draw.rect(screen, (0, 255, 0), search_rect, 2)
+
+    search_surface = font.render(search_text, True, (0, 255, 0))
+    screen.blit(search_surface, (25, 87))
 
     if selected_plane:
 
